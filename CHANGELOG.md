@@ -6,6 +6,23 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-11
+
+### Fixed
+- "Only one usage of each socket address..." when starting the proxy. Child
+  processes (Discord, ByeDPI, the new copy after an update) inherited LetMeIn's
+  listening socket and kept port 1080 bound after LetMeIn closed it. LetMeIn's
+  sockets are no longer inheritable.
+- ByeDPI is now tied to LetMeIn's lifetime and is stopped by Windows if LetMeIn
+  crashes or is killed, so it can no longer be left behind holding a port.
+
+### Changed
+- If the preferred ports (1080 and 1081) are busy, LetMeIn uses the next free
+  ones and logs it, for the proxy, the system proxy setting, the Discord
+  launch and the settings search.
+- README: troubleshooting, what LetMeIn changes on your PC, privacy, and the
+  voice-chat note.
+
 ## [0.3.0] - 2026-12-11
 
 ### Added
@@ -49,7 +66,8 @@ All notable changes to this project are documented here. The format follows
 - Temporary Windows proxy setting so Discord's in-process updater works,
   restored on stop and after a crash.
 
-[Unreleased]: https://github.com/swizes/LetMeIn/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/swizes/LetMeIn/compare/v0.3.1...HEAD
+[0.3.1]: https://github.com/swizes/LetMeIn/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/swizes/LetMeIn/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/swizes/LetMeIn/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/swizes/LetMeIn/releases/tag/v0.1.0

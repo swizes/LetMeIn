@@ -34,6 +34,7 @@ namespace LetMeIn
             upstreamPort = upstream;
             listener = new TcpListener(IPAddress.Loopback, port);
             listener.Start();
+            Native.NoInherit(listener.Server); // child processes must not keep the port alive
             running = true;
             Thread t = new Thread(AcceptLoop);
             t.IsBackground = true;
@@ -53,6 +54,7 @@ namespace LetMeIn
                 try
                 {
                     TcpClient c = listener.AcceptTcpClient();
+                    Native.NoInherit(c.Client);
                     ThreadPool.QueueUserWorkItem(Handle, c);
                 }
                 catch { if (!running) return; }
@@ -178,6 +180,7 @@ namespace LetMeIn
                     // Discord host: real IP via DoH, then through ByeDPI.
                     IPAddress ip = Resolve(host);
                     up = new TcpClient("127.0.0.1", upstreamPort);
+                    Native.NoInherit(up.Client);
                     us = up.GetStream();
                     us.ReadTimeout = 15000;
                     us.Write(new byte[] { 5, 1, 0 }, 0, 3);
@@ -190,7 +193,7 @@ namespace LetMeIn
                 else
                 {
                     // Anything else passes straight through, untouched by ByeDPI.
-                    try { up = new TcpClient(); up.Connect(host, port); us = up.GetStream(); ok = true; }
+                    try { up = new TcpClient(); up.Connect(host, port); Native.NoInherit(up.Client); us = up.GetStream(); ok = true; }
                     catch { us = null; ok = false; }
                 }
                 if (socks)

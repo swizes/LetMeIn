@@ -14,10 +14,12 @@ namespace LetMeIn
 {
     class MainForm : Form
     {
-        const int ProxyPort = 1080;     // front proxy (what Discord / Windows use)
-        const int CiaPort = 1081;       // ByeDPI behind it
-        const int TestFrontPort = 10808;
-        const int TestPort = 10809;
+        // Preferred ports. If one is busy (another program, or a socket leaked by a
+        // crashed run) the next free port is used instead; see FindFreePort.
+        const int PreferredProxyPort = 1080;   // front proxy (what Discord / Windows use)
+        const int PreferredCiaPort = 1081;     // ByeDPI behind it
+        int proxyPort = PreferredProxyPort;
+        int ciaPort = PreferredCiaPort;
         const string FallbackUrl = "https://github.com/hufrea/byedpi/releases/download/v0.17.3/byedpi-17.3-x86_64-w64.zip";
 
         static readonly string DataDir = Path.Combine(
@@ -395,7 +397,27 @@ namespace LetMeIn
             psi.CreateNoWindow = true;
             psi.UseShellExecute = false;
             psi.WorkingDirectory = BinDir;
-            return Process.Start(psi);
+            Process p = Process.Start(psi);
+            Native.KillWithMe(p); // never leave ByeDPI running if LetMeIn dies
+            return p;
+        }
+
+        // First port >= start that nothing is listening on.
+        static int FindFreePort(int start)
+        {
+            for (int port = start; port < start + 200; port++)
+            {
+                try
+                {
+                    TcpListener probe = new TcpListener(IPAddress.Loopback, port);
+                    probe.ExclusiveAddressUse = true;
+                    probe.Start();
+                    probe.Stop();
+                    return port;
+                }
+                catch (SocketException) { }
+            }
+            throw new Exception("No free local port found near " + start + ".");
         }
 
         static void Kill(Process p)
@@ -523,14 +545,16 @@ namespace LetMeIn
             foreach (string s in Strategies)
             {
                 Log("Trying: " + s);
-                Process p = StartCia(TestPort, s);
+                int testFront = FindFreePort(10808);
+                int testCia = FindFreePort(testFront + 1);
+                Process p = StartCia(testCia, s);
                 Thread.Sleep(800);
                 if (p.HasExited) { Log("  ByeDPI rejected these arguments, skipped."); continue; }
                 FrontProxy fp = new FrontProxy();
-                fp.Start(TestFrontPort, TestPort);
+                fp.Start(testFront, testCia);
                 List<string> failures = new List<string>();
                 int core;
-                int reached = TestProxy(TestFrontPort, failures, out core);
+                int reached = TestProxy(testFront, failures, out core);
                 fp.Stop();
                 Kill(p);
 
@@ -596,7 +620,7 @@ namespace LetMeIn
             }
 
             if (!StartProxyCore(args)) return;
-            Process.Start(new ProcessStartInfo(discord, "--proxy-server=socks5://127.0.0.1:" + ProxyPort) { UseShellExecute = false });
+            Process.Start(new ProcessStartInfo(discord, "--proxy-server=socks5://127.0.0.1:" + proxyPort) { UseShellExecute = false });
             Log("Discord started through the proxy.");
         }
 
@@ -605,14 +629,29 @@ namespace LetMeIn
         {
             EnsureCiadpi();
             StopProxy();
-            cia = StartCia(CiaPort, args);
+            proxyPort = FindFreePort(PreferredProxyPort);
+            ciaPort = FindFreePort(Math.Max(PreferredCiaPort, proxyPort + 1));
+            if (proxyPort != PreferredProxyPort || ciaPort != PreferredCiaPort)
+                Log("Ports " + PreferredProxyPort + "/" + PreferredCiaPort + " are busy; using " + proxyPort + "/" + ciaPort + " instead.");
+            cia = StartCia(ciaPort, args);
             Thread.Sleep(800);
             if (cia.HasExited) { Log("ByeDPI failed to start. Check the arguments."); cia = null; return false; }
-            front = new FrontProxy();
-            front.Start(ProxyPort, CiaPort);
-            SetSystemProxy("https=127.0.0.1:" + ProxyPort);
+            try
+            {
+                front = new FrontProxy();
+                front.Start(proxyPort, ciaPort);
+            }
+            catch (Exception ex)
+            {
+                Log("Could not open the local proxy port " + proxyPort + ": " + ex.Message);
+                front = null;
+                Kill(cia);
+                cia = null;
+                return false;
+            }
+            SetSystemProxy("https=127.0.0.1:" + proxyPort);
             File.WriteAllText(StrategyFile, args);
-            SetStatus("Status: RUNNING (proxy 127.0.0.1:" + ProxyPort + ")");
+            SetStatus("Status: RUNNING (proxy 127.0.0.1:" + proxyPort + ")");
             return true;
         }
 
@@ -623,7 +662,7 @@ namespace LetMeIn
             if (discord == null) { Log("Discord not found (%LocalAppData%\\Discord). Install Discord first."); return; }
             bool proxyUp = cia != null && !cia.HasExited;
             if (!proxyUp) Log("Note: the proxy is not running, so Discord may not be able to connect. Click Start first.");
-            Process.Start(new ProcessStartInfo(discord, proxyUp ? "--proxy-server=socks5://127.0.0.1:" + ProxyPort : "") { UseShellExecute = false });
+            Process.Start(new ProcessStartInfo(discord, proxyUp ? "--proxy-server=socks5://127.0.0.1:" + proxyPort : "") { UseShellExecute = false });
             Log("Discord opened.");
         }
 

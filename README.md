@@ -78,6 +78,7 @@ src/LetMeIn/
   MainForm.cs      UI, tray, startup setting, ByeDPI management, settings search, system proxy
   FrontProxy.cs    SOCKS5 / HTTP CONNECT proxy with DNS-over-HTTPS
   Updater.cs       checks GitHub Releases, verifies and swaps in a new exe
+  Native.cs        Win32 helpers (non-inheritable sockets, kill-with-parent job)
   AssemblyInfo.cs  product metadata (version is generated from VERSION)
 assets/            app icon (icon.png source, icon.ico generated)
 tools/             helper scripts
@@ -127,12 +128,50 @@ The app icon lives in `assets/`; `tools/make-icon.ps1` regenerates
 
 ## Limitations
 
-- **Voice chat (UDP) is not handled yet.** Text, login and updates work.
+- **Voice chat (UDP) is not proxied.** Text, login and updates go through
+  LetMeIn. Voice chat worked on the connection it was tested on without any
+  help, but an ISP that also blocks Discord's voice servers is not covered.
 - Tested on one ISP connection and Discord 1.0.9273 only. Other ISPs may need
   different ByeDPI settings, which the automatic search covers in part.
 - The exe is unsigned, so SmartScreen or antivirus software may warn about it.
   It changes the Windows proxy setting, which some security tools flag.
 - Needs access to `https://1.1.1.1` for DNS-over-HTTPS.
+
+## Troubleshooting
+
+- **"Only one usage of each socket address..."** or busy ports: versions before
+  0.3.1 could leave the local proxy port (1080) held after a restart, because
+  child processes such as Discord inherited the socket. Update to 0.3.1 or
+  later: LetMeIn now keeps its sockets private and automatically picks the next
+  free ports (it logs which). On an old version, fully quit Discord and LetMeIn,
+  then start LetMeIn again.
+- **Discord stays on "Checking for updates" or says "Update failed":** run
+  **Find settings automatically** and use a result that reaches every host.
+  The log (`%LocalAppData%\LetMeIn\log.txt`) lists which hosts failed and why.
+
+## What LetMeIn changes on your PC
+
+- While the proxy runs it sets `https=127.0.0.1:<port>` as your Windows proxy
+  (previous values are restored on Stop or Exit, or on the next launch after a
+  crash).
+- The optional startup checkbox adds one value, `LetMeIn`, under
+  `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`.
+- Everything else lives in `%LocalAppData%\LetMeIn` (ByeDPI, settings, log).
+
+To uninstall: untick the startup box, choose **Exit**, then delete
+`LetMeIn.exe` and the `%LocalAppData%\LetMeIn` folder.
+
+## Privacy
+
+LetMeIn has no telemetry and the author collects nothing. The only network
+connections it makes besides the Discord traffic you asked for are:
+
+- `github.com` to download ByeDPI on first run, and `api.github.com` plus
+  `github.com` to check for and download updates. The update check can be
+  switched off with the checkbox.
+- `1.1.1.1` (Cloudflare DNS-over-HTTPS) to look up the addresses of Discord's own
+  domains, so your ISP's DNS cannot redirect them. Only Discord hostnames are
+  sent there; other connections use your normal DNS.
 
 ## Credits
 
