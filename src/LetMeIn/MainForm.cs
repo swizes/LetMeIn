@@ -61,7 +61,7 @@ namespace LetMeIn
         Process cia;
         FrontProxy front;
         volatile bool busy;
-        Button btnProxy;
+        Button btnProxy, btnOpen;
         CheckBox chkAuto;
         NotifyIcon tray;
         bool backgroundMode;   // started with --background (e.g. at Windows login): no window
@@ -123,24 +123,27 @@ namespace LetMeIn
             allowVisible = !backgroundMode;
             Text = "LetMeIn v" + AppVersion();
             Icon = LoadIcon(32);
-            Width = 640;
+            Width = 720;
             Height = 480;
             StartPosition = FormStartPosition.CenterScreen;
             Font = new Font("Segoe UI", 9f);
 
-            lblStatus = new Label { Left = 12, Top = 12, Width = 600, Height = 22, Text = "Status: stopped", Font = new Font("Segoe UI", 10f, FontStyle.Bold) };
+            lblStatus = new Label { Left = 12, Top = 12, Width = 680, Height = 22, Text = "Status: stopped", Font = new Font("Segoe UI", 10f, FontStyle.Bold) };
             Controls.Add(lblStatus);
 
             Controls.Add(new Label { Left = 12, Top = 44, Width = 200, Text = "ByeDPI arguments:" });
-            txtArgs = new TextBox { Left = 12, Top = 64, Width = 600, Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
+            txtArgs = new TextBox { Left = 12, Top = 64, Width = 680, Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
             Controls.Add(txtArgs);
 
-            btnStart = new Button { Left = 12, Top = 98, Width = 170, Height = 32, Text = "Start + open Discord" };
-            btnStop = new Button { Left = 190, Top = 98, Width = 80, Height = 32, Text = "Stop", Enabled = false };
-            btnFind = new Button { Left = 278, Top = 98, Width = 170, Height = 32, Text = "Find settings automatically" };
-            btnProxy = new Button { Left = 456, Top = 98, Width = 140, Height = 32, Text = "Start proxy only" };
+            // Start = proxy only; Open Discord = just launch it; Start + open Discord = both.
+            btnProxy = new Button { Left = 12, Top = 98, Width = 80, Height = 32, Text = "Start" };
+            btnOpen = new Button { Left = 100, Top = 98, Width = 110, Height = 32, Text = "Open Discord" };
+            btnStart = new Button { Left = 218, Top = 98, Width = 160, Height = 32, Text = "Start + open Discord" };
+            btnStop = new Button { Left = 386, Top = 98, Width = 70, Height = 32, Text = "Stop", Enabled = false };
+            btnFind = new Button { Left = 464, Top = 98, Width = 210, Height = 32, Text = "Find settings automatically" };
             btnStart.Click += delegate { Run(DoStart); };
             btnProxy.Click += delegate { Run(DoProxyOnly); };
+            btnOpen.Click += delegate { DoOpenDiscord(); };
             btnStop.Click += delegate { StopProxy(); SetStatus("Status: stopped"); Log("Stopped."); };
             btnFind.Click += delegate
             {
@@ -153,7 +156,7 @@ namespace LetMeIn
                 }
                 Run(DoFind);
             };
-            Controls.Add(btnStart); Controls.Add(btnStop); Controls.Add(btnFind); Controls.Add(btnProxy);
+            Controls.Add(btnProxy); Controls.Add(btnOpen); Controls.Add(btnStart); Controls.Add(btnStop); Controls.Add(btnFind);
 
             chkAuto = new CheckBox { Left = 12, Top = 138, Width = 560, Height = 22, Text = "Run in the background when Windows starts (tray icon)" };
             try { chkAuto.Checked = IsAutoStart(); } catch { }
@@ -167,15 +170,16 @@ namespace LetMeIn
             tray = new NotifyIcon { Icon = LoadIcon(SystemInformation.SmallIconSize.Width), Text = "LetMeIn v" + AppVersion(), Visible = true };
             ContextMenuStrip menu = new ContextMenuStrip();
             menu.Items.Add("Open", null, delegate { ShowWindow(); });
-            menu.Items.Add("Start proxy", null, delegate { if (!busy) Run(DoProxyOnly); });
-            menu.Items.Add("Stop proxy", null, delegate { StopProxy(); SetStatus("Status: stopped"); Log("Stopped."); });
+            menu.Items.Add("Start", null, delegate { if (!busy) Run(DoProxyOnly); });
+            menu.Items.Add("Open Discord", null, delegate { DoOpenDiscord(); });
+            menu.Items.Add("Stop", null, delegate { StopProxy(); SetStatus("Status: stopped"); Log("Stopped."); });
             menu.Items.Add("Exit", null, delegate { exiting = true; Close(); });
             tray.ContextMenuStrip = menu;
             tray.DoubleClick += delegate { ShowWindow(); };
 
             txtLog = new TextBox
             {
-                Left = 12, Top = 166, Width = 600, Height = 266,
+                Left = 12, Top = 166, Width = 680, Height = 266,
                 Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical,
                 Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right
             };
@@ -517,6 +521,17 @@ namespace LetMeIn
             File.WriteAllText(StrategyFile, args);
             SetStatus("Status: RUNNING (proxy 127.0.0.1:" + ProxyPort + ")");
             return true;
+        }
+
+        // Just launches Discord. With the proxy running it also gets the proxy flag.
+        void DoOpenDiscord()
+        {
+            string discord = FindDiscordExe();
+            if (discord == null) { Log("Discord not found (%LocalAppData%\\Discord). Install Discord first."); return; }
+            bool proxyUp = cia != null && !cia.HasExited;
+            if (!proxyUp) Log("Note: the proxy is not running, so Discord may not be able to connect. Click Start first.");
+            Process.Start(new ProcessStartInfo(discord, proxyUp ? "--proxy-server=socks5://127.0.0.1:" + ProxyPort : "") { UseShellExecute = false });
+            Log("Discord opened.");
         }
 
         // Proxy only: open Discord yourself, normally. Used for the tray and Windows startup.

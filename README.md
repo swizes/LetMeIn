@@ -16,8 +16,11 @@ through it. Discord only. No driver, no admin rights, no installer.
    sets and keeps the first one that reaches every Discord host it needs. If none
    reaches them all, it keeps the best one and says which hosts failed and why.
    Do this while the proxy is stopped; it asks before stopping a running proxy.
-4. Click **Start + open Discord**. If Discord is already open, LetMeIn asks
-   before closing it.
+4. Start it with one of three buttons:
+   - **Start** starts the proxy only. Open Discord yourself, as usual.
+   - **Open Discord** just launches Discord (it warns if the proxy isn't running).
+   - **Start + open Discord** does both. If Discord is already open, LetMeIn asks
+     before closing it so it can restart through the proxy.
 
 While the proxy runs, closing the window just hides LetMeIn in the system tray.
 **Stop**, or **Exit** from the tray icon's menu, shuts the proxy down and
@@ -28,8 +31,8 @@ restores your Windows proxy setting.
 Tick **Run in the background when Windows starts (tray icon)**. From then on
 LetMeIn starts at login with no window, starts the proxy with your saved
 settings, and you open Discord normally from its own shortcut. No need to open
-LetMeIn each time. **Start proxy only** does the same thing for the current
-session without touching the startup setting. If Discord was already open when
+LetMeIn each time. **Start** does the same thing for the current session
+without touching the startup setting. If Discord was already open when
 the proxy started, restart Discord.
 
 Each run is also logged to `%LocalAppData%\LetMeIn\log.txt`.

@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- Three launch buttons: **Start** (proxy only), **Open Discord** (launch only)
+  and **Start + open Discord**. The tray menu has Start, Open Discord and Stop.
+- Wider window to fit the buttons.
+
 ## [0.2.0] - 2026-12-11
 
 ### Added
@@ -13,7 +18,7 @@ All notable changes to this project are documented here. The format follows
 - Tray icon. Closing the window hides LetMeIn while the proxy runs; Exit in the
   tray menu quits and restores the Windows proxy setting.
 - Option to run in the background when Windows starts, with no window.
-- "Start proxy only" button: open Discord normally afterwards.
+- "Start proxy only" button (later renamed "Start"): open Discord normally afterwards.
 - Log file at `%LocalAppData%\LetMeIn\log.txt`.
 - Version shown in the window title and the tray tooltip.
 
