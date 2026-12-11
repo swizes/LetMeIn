@@ -64,6 +64,38 @@ namespace LetMeIn
             IPAddress ip;
             if (IPAddress.TryParse(host, out ip)) return ip;
             lock (Cache) { if (Cache.TryGetValue(host, out ip)) return ip; }
+            string err;
+            ip = DohLookup(host, out err);
+            if (ip != null)
+            {
+                lock (Cache) { Cache[host] = ip; }
+                return ip;
+            }
+            // DoH unavailable: fall back to the system resolver (may be poisoned by the ISP).
+            foreach (IPAddress a in Dns.GetHostAddresses(host))
+                if (a.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork) return a;
+            throw new Exception("cannot resolve " + host);
+        }
+
+        // Only these domains (and their subdomains) are sent through ByeDPI.
+        static readonly string[] DiscordDomains = new string[] {
+            "discord.com", "discord.gg", "discordapp.com", "discordapp.net",
+            "discord.media", "discordstatic.com", "discordcdn.com", "discord.gift",
+            "discord.new", "discordstatus.com"
+        };
+
+        static bool IsDiscordHost(string host)
+        {
+            host = host.ToLowerInvariant();
+            foreach (string d in DiscordDomains)
+                if (host == d || host.EndsWith("." + d)) return true;
+            return false;
+        }
+
+        // Looks the host up over DNS-over-HTTPS. Returns null and sets error when that fails.
+        internal static IPAddress DohLookup(string host, out string error)
+        {
+            error = null;
             try
             {
                 HttpWebRequest rq = (HttpWebRequest)WebRequest.Create("https://1.1.1.1/dns-query?name=" + host + "&type=A");
@@ -75,18 +107,12 @@ namespace LetMeIn
                 {
                     string json = sr.ReadToEnd();
                     Match m = Regex.Match(json, "\"type\"\\s*:\\s*1\\s*,[^}]*\"data\"\\s*:\\s*\"(\\d+\\.\\d+\\.\\d+\\.\\d+)\"");
-                    if (m.Success)
-                    {
-                        ip = IPAddress.Parse(m.Groups[1].Value);
-                        lock (Cache) { Cache[host] = ip; }
-                        return ip;
-                    }
+                    if (m.Success) return IPAddress.Parse(m.Groups[1].Value);
+                    error = "no A record in the answer";
                 }
             }
-            catch { }
-            foreach (IPAddress a in Dns.GetHostAddresses(host))
-                if (a.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork) return a;
-            throw new Exception("cannot resolve " + host);
+            catch (Exception ex) { error = ex.Message; }
+            return null;
         }
 
         static void ReadFully(Stream s, byte[] buf, int n)
@@ -145,16 +171,28 @@ namespace LetMeIn
                     host = m.Groups[1].Value; port = int.Parse(m.Groups[2].Value);
                 }
 
-                IPAddress ip = Resolve(host);
-                up = new TcpClient("127.0.0.1", upstreamPort);
-                NetworkStream us = up.GetStream();
-                us.ReadTimeout = 15000;
-                us.Write(new byte[] { 5, 1, 0 }, 0, 3);
-                ReadFully(us, b, 2);
-                byte[] ab = ip.GetAddressBytes();
-                us.Write(new byte[] { 5, 1, 0, 1, ab[0], ab[1], ab[2], ab[3], (byte)(port >> 8), (byte)(port & 255) }, 0, 10);
-                ReadFully(us, b, 10);
-                bool ok = b[1] == 0;
+                NetworkStream us;
+                bool ok;
+                if (IsDiscordHost(host))
+                {
+                    // Discord host: real IP via DoH, then through ByeDPI.
+                    IPAddress ip = Resolve(host);
+                    up = new TcpClient("127.0.0.1", upstreamPort);
+                    us = up.GetStream();
+                    us.ReadTimeout = 15000;
+                    us.Write(new byte[] { 5, 1, 0 }, 0, 3);
+                    ReadFully(us, b, 2);
+                    byte[] ab = ip.GetAddressBytes();
+                    us.Write(new byte[] { 5, 1, 0, 1, ab[0], ab[1], ab[2], ab[3], (byte)(port >> 8), (byte)(port & 255) }, 0, 10);
+                    ReadFully(us, b, 10);
+                    ok = b[1] == 0;
+                }
+                else
+                {
+                    // Anything else passes straight through, untouched by ByeDPI.
+                    try { up = new TcpClient(); up.Connect(host, port); us = up.GetStream(); ok = true; }
+                    catch { us = null; ok = false; }
+                }
                 if (socks)
                 {
                     byte[] rep = new byte[] { 5, (byte)(ok ? 0 : 5), 0, 1, 0, 0, 0, 0, 0, 0 };

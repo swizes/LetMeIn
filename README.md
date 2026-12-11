@@ -13,12 +13,26 @@ through it. Discord only. No driver, no admin rights, no installer.
 1. Install Discord (the normal per-user install in `%LocalAppData%\Discord`).
 2. Download `LetMeIn.exe` from the [Releases](../../releases) page and run it.
 3. Click **Find settings automatically**. LetMeIn tries several ByeDPI argument
-   sets and keeps the first one that reaches every Discord host it needs.
+   sets and keeps the first one that reaches every Discord host it needs. If none
+   reaches them all, it keeps the best one and says which hosts failed and why.
+   Do this while the proxy is stopped; it asks before stopping a running proxy.
 4. Click **Start + open Discord**. If Discord is already open, LetMeIn asks
    before closing it.
 
-Keep LetMeIn open while you use Discord. **Stop**, or closing the app, shuts the
-proxy down and restores your Windows proxy setting.
+While the proxy runs, closing the window just hides LetMeIn in the system tray.
+**Stop**, or **Exit** from the tray icon's menu, shuts the proxy down and
+restores your Windows proxy setting.
+
+### Run it permanently
+
+Tick **Run in the background when Windows starts (tray icon)**. From then on
+LetMeIn starts at login with no window, starts the proxy with your saved
+settings, and you open Discord normally from its own shortcut. No need to open
+LetMeIn each time. **Start proxy only** does the same thing for the current
+session without touching the startup setting. If Discord was already open when
+the proxy started, restart Discord.
+
+Each run is also logged to `%LocalAppData%\LetMeIn\log.txt`.
 
 ## How it works
 
@@ -39,8 +53,9 @@ Discord ──► front proxy 127.0.0.1:1080 ──► ByeDPI 127.0.0.1:1081 ─
   and reads only the Windows proxy setting. While LetMeIn runs it sets
   `https=127.0.0.1:1080` in `HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings`.
   The previous values are saved to `%LocalAppData%\LetMeIn\proxy-backup.txt` and
-  restored on stop, or on the next launch after a crash. While it runs, HTTPS
-  traffic of other Windows apps also goes through the proxy.
+  restored on stop, or on the next launch after a crash. Only Discord's
+  domains go through ByeDPI; every other HTTPS connection is passed straight
+  through by the proxy, untouched.
 
 ## Build from source
 
@@ -57,7 +72,7 @@ builds with the stock compiler and no SDK.
 ```
 src/LetMeIn/
   Program.cs       entry point
-  MainForm.cs      UI, ByeDPI management, settings search, system proxy
+  MainForm.cs      UI, tray, startup setting, ByeDPI management, settings search, system proxy
   FrontProxy.cs    SOCKS5 / HTTP CONNECT proxy with DNS-over-HTTPS
   AssemblyInfo.cs  version and product metadata
 ```

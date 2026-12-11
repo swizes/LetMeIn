@@ -25,6 +25,7 @@ namespace LetMeIn
         static readonly string BinDir = Path.Combine(DataDir, "bin");
         static readonly string CiadpiPath = Path.Combine(BinDir, "ciadpi.exe");
         static readonly string StrategyFile = Path.Combine(DataDir, "strategy.txt");
+        static readonly string LogFile = Path.Combine(DataDir, "log.txt");
 
         // ByeDPI argument sets to try, in order.
         static readonly string[] Strategies = new string[] {
@@ -42,7 +43,9 @@ namespace LetMeIn
             "-d1 -s1 -q1 -Qr -f-1 -t8 -r1+s"
         };
 
-        // A strategy passes only if all of these are reachable through the proxy.
+        // Hosts checked through the proxy. The first CoreHosts entries are needed
+        // to use Discord at all; the rest are for its updater.
+        const int CoreHosts = 3;
         static readonly string[] TestUrls = new string[] {
             "https://discord.com",
             "https://gateway.discord.gg",
@@ -58,9 +61,48 @@ namespace LetMeIn
         Process cia;
         FrontProxy front;
         volatile bool busy;
+        Button btnProxy;
+        CheckBox chkAuto;
+        NotifyIcon tray;
+        bool backgroundMode;   // started with --background (e.g. at Windows login): no window
+        bool allowVisible;
+        bool exiting;
 
-        public MainForm()
+        const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+
+        static bool IsAutoStart()
         {
+            using (Microsoft.Win32.RegistryKey k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(RunKey))
+                return k != null && k.GetValue("LetMeIn") != null;
+        }
+
+        static void SetAutoStart(bool on)
+        {
+            using (Microsoft.Win32.RegistryKey k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(RunKey, true))
+            {
+                if (on) k.SetValue("LetMeIn", "\"" + Application.ExecutablePath + "\" --background");
+                else k.DeleteValue("LetMeIn", false);
+            }
+        }
+
+        // In background mode the window stays hidden until the user opens it from the tray.
+        protected override void SetVisibleCore(bool value)
+        {
+            base.SetVisibleCore(allowVisible ? value : false);
+        }
+
+        void ShowWindow()
+        {
+            allowVisible = true;
+            Show();
+            WindowState = FormWindowState.Normal;
+            Activate();
+        }
+
+        public MainForm(string[] args)
+        {
+            backgroundMode = Array.IndexOf(args, "--background") >= 0;
+            allowVisible = !backgroundMode;
             Text = "LetMeIn";
             Width = 640;
             Height = 480;
@@ -75,16 +117,46 @@ namespace LetMeIn
             Controls.Add(txtArgs);
 
             btnStart = new Button { Left = 12, Top = 98, Width = 170, Height = 32, Text = "Start + open Discord" };
-            btnStop = new Button { Left = 190, Top = 98, Width = 100, Height = 32, Text = "Stop", Enabled = false };
-            btnFind = new Button { Left = 298, Top = 98, Width = 170, Height = 32, Text = "Find settings automatically" };
+            btnStop = new Button { Left = 190, Top = 98, Width = 80, Height = 32, Text = "Stop", Enabled = false };
+            btnFind = new Button { Left = 278, Top = 98, Width = 170, Height = 32, Text = "Find settings automatically" };
+            btnProxy = new Button { Left = 456, Top = 98, Width = 140, Height = 32, Text = "Start proxy only" };
             btnStart.Click += delegate { Run(DoStart); };
+            btnProxy.Click += delegate { Run(DoProxyOnly); };
             btnStop.Click += delegate { StopProxy(); SetStatus("Status: stopped"); Log("Stopped."); };
-            btnFind.Click += delegate { Run(DoFind); };
-            Controls.Add(btnStart); Controls.Add(btnStop); Controls.Add(btnFind);
+            btnFind.Click += delegate
+            {
+                if (cia != null && !cia.HasExited)
+                {
+                    DialogResult r = MessageBox.Show(this,
+                        "The proxy is running. Searching for settings stops it and disconnects Discord until you click Start again. Continue?",
+                        "LetMeIn", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+                    if (r != DialogResult.Yes) return;
+                }
+                Run(DoFind);
+            };
+            Controls.Add(btnStart); Controls.Add(btnStop); Controls.Add(btnFind); Controls.Add(btnProxy);
+
+            chkAuto = new CheckBox { Left = 12, Top = 138, Width = 560, Height = 22, Text = "Run in the background when Windows starts (tray icon)" };
+            try { chkAuto.Checked = IsAutoStart(); } catch { }
+            chkAuto.CheckedChanged += delegate
+            {
+                try { SetAutoStart(chkAuto.Checked); Log(chkAuto.Checked ? "Will start with Windows, in the background." : "Will no longer start with Windows."); }
+                catch (Exception ex) { Log("Could not change the startup setting: " + ex.Message); }
+            };
+            Controls.Add(chkAuto);
+
+            tray = new NotifyIcon { Icon = SystemIcons.Shield, Text = "LetMeIn", Visible = true };
+            ContextMenuStrip menu = new ContextMenuStrip();
+            menu.Items.Add("Open", null, delegate { ShowWindow(); });
+            menu.Items.Add("Start proxy", null, delegate { if (!busy) Run(DoProxyOnly); });
+            menu.Items.Add("Stop proxy", null, delegate { StopProxy(); SetStatus("Status: stopped"); Log("Stopped."); });
+            menu.Items.Add("Exit", null, delegate { exiting = true; Close(); });
+            tray.ContextMenuStrip = menu;
+            tray.DoubleClick += delegate { ShowWindow(); };
 
             txtLog = new TextBox
             {
-                Left = 12, Top = 142, Width = 600, Height = 290,
+                Left = 12, Top = 166, Width = 600, Height = 266,
                 Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical,
                 Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right
             };
@@ -92,17 +164,37 @@ namespace LetMeIn
 
             Directory.CreateDirectory(BinDir);
             txtArgs.Text = File.Exists(StrategyFile) ? File.ReadAllText(StrategyFile).Trim() : Strategies[0];
-            FormClosing += delegate { StopProxy(); };
+            FormClosing += delegate (object sender, FormClosingEventArgs e)
+            {
+                // The X button hides the window while the proxy runs; Exit in the tray quits.
+                if (!exiting && e.CloseReason == CloseReason.UserClosing && cia != null && !cia.HasExited)
+                {
+                    e.Cancel = true;
+                    Hide();
+                    tray.ShowBalloonTip(2000, "LetMeIn", "Still running in the tray. Right-click the icon to exit.", ToolTipIcon.Info);
+                    return;
+                }
+                tray.Visible = false;
+                StopProxy();
+            };
             Log("Ready. Click 'Find settings automatically' first, then 'Start + open Discord'.");
-            Log("Note: while running, the Windows system proxy points at ByeDPI. Stop or closing this app restores it.");
+            Log("Note: while running, the Windows system proxy points at ByeDPI. Stop or exiting restores it.");
             try { RestoreSystemProxy(); } catch { } // recover from a previous crash
+
+            if (backgroundMode)
+            {
+                IntPtr handle = Handle; // create the handle so worker threads can post to the UI
+                Run(DoProxyOnly);
+            }
         }
 
         // ---------- helpers ----------
         void Log(string s)
         {
             if (InvokeRequired) { BeginInvoke((Action)delegate { Log(s); }); return; }
-            txtLog.AppendText(DateTime.Now.ToString("HH:mm:ss") + "  " + s + "\r\n");
+            string line = DateTime.Now.ToString("HH:mm:ss") + "  " + s;
+            txtLog.AppendText(line + "\r\n");
+            try { File.AppendAllText(LogFile, line + "\r\n"); } catch { }
         }
 
         void SetStatus(string s)
@@ -117,7 +209,7 @@ namespace LetMeIn
         {
             if (busy) return;
             busy = true;
-            btnStart.Enabled = false; btnFind.Enabled = false;
+            btnStart.Enabled = false; btnFind.Enabled = false; btnProxy.Enabled = false;
             Thread t = new Thread(delegate ()
             {
                 try { work(); }
@@ -125,7 +217,7 @@ namespace LetMeIn
                 finally
                 {
                     busy = false;
-                    BeginInvoke((Action)delegate { btnStart.Enabled = true; btnFind.Enabled = true; btnStop.Enabled = cia != null && !cia.HasExited; });
+                    BeginInvoke((Action)delegate { btnStart.Enabled = true; btnFind.Enabled = true; btnProxy.Enabled = true; btnStop.Enabled = cia != null && !cia.HasExited; });
                 }
             });
             t.IsBackground = true;
@@ -261,24 +353,40 @@ namespace LetMeIn
         // ---------- testing ----------
         // Uses curl.exe (ships with Windows 10/11) through the local SOCKS5 proxy.
         // Any HTTP status other than 000 means the TLS handshake got through.
-        static bool TestProxy(int port)
+        // Returns how many of TestUrls were reached. Each failure is added to
+        // `failures` as "host (curl's error)"; coreReached counts the first CoreHosts.
+        static int TestProxy(int port, List<string> failures, out int coreReached)
         {
             string curl = Path.Combine(Environment.SystemDirectory, "curl.exe");
-            foreach (string url in TestUrls)
+            int reached = 0;
+            coreReached = 0;
+            for (int i = 0; i < TestUrls.Length; i++)
             {
+                string url = TestUrls[i];
                 ProcessStartInfo psi = new ProcessStartInfo(curl,
-                    "-s -o NUL -m 7 -x socks5h://127.0.0.1:" + port + " -w %{http_code} " + url);
+                    "-s -o NUL -m 7 -x socks5h://127.0.0.1:" + port + " -w %{http_code}|%{errormsg} " + url);
                 psi.CreateNoWindow = true;
                 psi.UseShellExecute = false;
                 psi.RedirectStandardOutput = true;
+                string result;
                 using (Process p = Process.Start(psi))
                 {
-                    string code = p.StandardOutput.ReadToEnd().Trim();
+                    result = p.StandardOutput.ReadToEnd().Trim();
                     p.WaitForExit();
-                    if (code == "000" || code.Length == 0) return false;
+                }
+                string code = result.Split('|')[0];
+                if (code.Length == 0 || code == "000")
+                {
+                    string msg = result.Contains("|") ? result.Substring(result.IndexOf('|') + 1).Trim() : "no response";
+                    failures.Add(new Uri(url).Host + " (" + (msg.Length > 0 ? msg : "no response") + ")");
+                }
+                else
+                {
+                    reached++;
+                    if (i < CoreHosts) coreReached++;
                 }
             }
-            return true;
+            return reached;
         }
 
         // ---------- actions ----------
@@ -286,7 +394,16 @@ namespace LetMeIn
         {
             EnsureCiadpi();
             StopProxy();
+
+            string dohError;
+            bool doh = FrontProxy.DohLookup("discord.com", out dohError) != null;
+            if (doh) Log("DNS-over-HTTPS (https://1.1.1.1) is reachable.");
+            else Log("WARNING: DNS-over-HTTPS (https://1.1.1.1) is not reachable (" + dohError +
+                "). Falling back to the system DNS, which your ISP may poison.");
+
             Log("Trying settings (" + Strategies.Length + " candidates)...");
+            string bestArgs = null;
+            int bestReached = -1;
             foreach (string s in Strategies)
             {
                 Log("Trying: " + s);
@@ -295,19 +412,35 @@ namespace LetMeIn
                 if (p.HasExited) { Log("  ByeDPI rejected these arguments, skipped."); continue; }
                 FrontProxy fp = new FrontProxy();
                 fp.Start(TestFrontPort, TestPort);
-                bool ok = TestProxy(TestFrontPort);
+                List<string> failures = new List<string>();
+                int core;
+                int reached = TestProxy(TestFrontPort, failures, out core);
                 fp.Stop();
                 Kill(p);
-                if (ok)
+
+                if (reached == TestUrls.Length)
                 {
                     SetArgs(s);
-                    Log("FOUND: " + s);
+                    Log("FOUND: " + s + " (reached all " + TestUrls.Length + " hosts)");
                     Log("Now click 'Start + open Discord'.");
                     return;
                 }
-                Log("  Did not work.");
+                Log("  reached " + reached + "/" + TestUrls.Length + ". Failed: " + string.Join("; ", failures.ToArray()));
+                if (core == CoreHosts && reached > bestReached) { bestReached = reached; bestArgs = s; }
             }
-            Log("No setting worked. Check that you can reach https://1.1.1.1 (used for DNS-over-HTTPS) and try again.");
+
+            if (bestArgs != null)
+            {
+                SetArgs(bestArgs);
+                Log("No setting reached every host. Using the best one: " + bestArgs +
+                    " (" + bestReached + "/" + TestUrls.Length + "). Discord itself should work; its updater may not.");
+                Log("Now click 'Start + open Discord'.");
+            }
+            else
+            {
+                Log("No setting could reach Discord." + (doh ? "" : " Fix DNS-over-HTTPS access first (see the warning above)."));
+                Log("Details are in " + LogFile);
+            }
         }
 
         static string FindDiscordExe()
@@ -346,18 +479,34 @@ namespace LetMeIn
                 Thread.Sleep(1000);
             }
 
+            if (!StartProxyCore(args)) return;
+            Process.Start(new ProcessStartInfo(discord, "--proxy-server=socks5://127.0.0.1:" + ProxyPort) { UseShellExecute = false });
+            Log("Discord started through the proxy.");
+        }
+
+        // Starts ByeDPI + the front proxy and points the Windows proxy at it.
+        bool StartProxyCore(string args)
+        {
+            EnsureCiadpi();
             StopProxy();
             cia = StartCia(CiaPort, args);
             Thread.Sleep(800);
-            if (cia.HasExited) { Log("ByeDPI failed to start. Check the arguments."); cia = null; return; }
+            if (cia.HasExited) { Log("ByeDPI failed to start. Check the arguments."); cia = null; return false; }
             front = new FrontProxy();
             front.Start(ProxyPort, CiaPort);
-
             SetSystemProxy("https=127.0.0.1:" + ProxyPort);
-            Process.Start(new ProcessStartInfo(discord, "--proxy-server=socks5://127.0.0.1:" + ProxyPort) { UseShellExecute = false });
             File.WriteAllText(StrategyFile, args);
             SetStatus("Status: RUNNING (proxy 127.0.0.1:" + ProxyPort + ")");
-            Log("Discord started through the proxy.");
+            return true;
+        }
+
+        // Proxy only: open Discord yourself, normally. Used for the tray and Windows startup.
+        void DoProxyOnly()
+        {
+            string args = GetArgs();
+            if (args.Length == 0) args = Strategies[0];
+            if (StartProxyCore(args))
+                Log("Proxy running. Open Discord normally (restart it if it was already open).");
         }
     }
 }

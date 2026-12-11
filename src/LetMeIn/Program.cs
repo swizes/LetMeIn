@@ -1,12 +1,4 @@
 using System;
-using System.Collections.Generic;
-using System.Diagnostics;
-using System.Drawing;
-using System.IO;
-using System.IO.Compression;
-using System.Net;
-using System.Net.Sockets;
-using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows.Forms;
 
@@ -15,10 +7,16 @@ namespace LetMeIn
     static class Program
     {
         [STAThread]
-        static void Main()
+        static void Main(string[] args)
         {
-            Application.EnableVisualStyles();
-            Application.Run(new MainForm());
+            // Only one instance: two copies would fight over the proxy ports.
+            bool created;
+            using (Mutex mutex = new Mutex(true, "LetMeIn.SingleInstance", out created))
+            {
+                if (!created) return;
+                Application.EnableVisualStyles();
+                Application.Run(new MainForm(args));
+            }
         }
     }
 }
