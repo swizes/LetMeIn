@@ -19,6 +19,7 @@ namespace LetMeIn
     {
         TcpListener listener;
         int upstreamPort;
+        int listenPort;
         volatile bool running;
         static readonly Dictionary<string, IPAddress> Cache = new Dictionary<string, IPAddress>();
 
@@ -31,6 +32,7 @@ namespace LetMeIn
 
         public void Start(int port, int upstream)
         {
+            listenPort = port;
             upstreamPort = upstream;
             listener = new TcpListener(IPAddress.Loopback, port);
             listener.Start();
@@ -85,6 +87,19 @@ namespace LetMeIn
             "discord.media", "discordstatic.com", "discordcdn.com", "discord.gift",
             "discord.new", "discordstatus.com"
         };
+
+        // PAC script: Discord's domains go to this proxy, everything else is DIRECT.
+        string BuildPac()
+        {
+            System.Text.StringBuilder sb = new System.Text.StringBuilder();
+            sb.Append("function FindProxyForURL(url, host) {\n  host = host.toLowerCase();\n  var d = [");
+            for (int i = 0; i < DiscordDomains.Length; i++)
+                sb.Append(i > 0 ? ", " : "").Append('"').Append(DiscordDomains[i]).Append('"');
+            sb.Append("];\n  for (var i = 0; i < d.length; i++) {\n");
+            sb.Append("    if (host == d[i] || host.substring(host.length - d[i].length - 1) == \".\" + d[i]) return \"PROXY 127.0.0.1:");
+            sb.Append(listenPort).Append("\";\n  }\n  return \"DIRECT\";\n}\n");
+            return sb.ToString();
+        }
 
         static bool IsDiscordHost(string host)
         {
@@ -164,6 +179,16 @@ namespace LetMeIn
                         if (sb.Length > 8192) throw new Exception("header too large");
                     }
                     Match m = Regex.Match(sb.ToString(), "^CONNECT\\s+([^\\s:]+):(\\d+)\\s", RegexOptions.IgnoreCase);
+                    if (!m.Success && Regex.IsMatch(sb.ToString(), "^GET\\s+/proxy\\.pac(\\?\\S*)?\\s", RegexOptions.IgnoreCase))
+                    {
+                        // The PAC script the Windows proxy settings point at.
+                        byte[] body = System.Text.Encoding.UTF8.GetBytes(BuildPac());
+                        byte[] head = System.Text.Encoding.ASCII.GetBytes("HTTP/1.1 200 OK\r\nContent-Type: application/x-ns-proxy-autoconfig\r\nContent-Length: " +
+                            body.Length + "\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n");
+                        cs.Write(head, 0, head.Length);
+                        cs.Write(body, 0, body.Length);
+                        return;
+                    }
                     if (!m.Success)
                     {
                         byte[] bad = System.Text.Encoding.ASCII.GetBytes("HTTP/1.1 405 Method Not Allowed\r\nContent-Length: 0\r\n\r\n");

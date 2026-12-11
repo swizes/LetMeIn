@@ -452,22 +452,49 @@ namespace LetMeIn
             InternetSetOption(IntPtr.Zero, 37, IntPtr.Zero, 0); // REFRESH
         }
 
-        static void SetSystemProxy(string hostPort)
+        // Sets both:
+        //  - ProxyServer (https=host:port) for programs that read only that value, such as
+        //    Discord's updater;
+        //  - AutoConfigURL, a PAC script served by LetMeIn that sends only Discord's domains
+        //    to the proxy and everything else DIRECT, so browsers are otherwise unaffected.
+        static void SetSystemProxy(string hostPort, string pacUrl)
         {
             using (Microsoft.Win32.RegistryKey k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(InetKey, true))
             {
                 if (!File.Exists(ProxyBackupFile))
                 {
                     // Backup is written once, so a crash never loses the user's original values.
+                    // Line 1: ProxyEnable, line 2: ProxyServer, line 3: AutoConfigURL (empty = not set).
                     object en = k.GetValue("ProxyEnable");
                     object sv = k.GetValue("ProxyServer");
+                    object pac = k.GetValue("AutoConfigURL");
                     File.WriteAllText(ProxyBackupFile,
-                        (en == null ? "" : en.ToString()) + "\n" + (sv == null ? "" : sv.ToString()));
+                        (en == null ? "" : en.ToString()) + "\n" + (sv == null ? "" : sv.ToString()) +
+                        "\n" + (pac == null ? "" : pac.ToString()));
                 }
                 k.SetValue("ProxyServer", hostPort, Microsoft.Win32.RegistryValueKind.String);
                 k.SetValue("ProxyEnable", 1, Microsoft.Win32.RegistryValueKind.DWord);
+                k.SetValue("AutoConfigURL", pacUrl, Microsoft.Win32.RegistryValueKind.String);
             }
             NotifyProxyChanged();
+        }
+
+        // A note for the log when the user already has a proxy or PAC script that
+        // LetMeIn is about to replace (until it stops), otherwise null.
+        static string ExistingProxyNote()
+        {
+            if (File.Exists(ProxyBackupFile)) return null; // already ours
+            using (Microsoft.Win32.RegistryKey k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(InetKey))
+            {
+                object pac = k.GetValue("AutoConfigURL");
+                object sv = k.GetValue("ProxyServer");
+                object en = k.GetValue("ProxyEnable");
+                bool hasPac = pac != null && pac.ToString().Length > 0;
+                bool hasManual = en != null && en.ToString() == "1" && sv != null && sv.ToString().Length > 0;
+                if (hasPac || hasManual)
+                    return "Note: you already use a Windows proxy or PAC script. LetMeIn replaces it while it runs and restores it when it stops.";
+            }
+            return null;
         }
 
         static void RestoreSystemProxy()
@@ -485,6 +512,14 @@ namespace LetMeIn
                     k.SetValue("ProxyServer", p[1].Trim(), Microsoft.Win32.RegistryValueKind.String);
                 else
                     k.DeleteValue("ProxyServer", false);
+                // Backups from versions before 0.4.0 have no third line; leave AutoConfigURL alone then.
+                if (p.Length > 2)
+                {
+                    if (p[2].Trim().Length > 0)
+                        k.SetValue("AutoConfigURL", p[2].Trim(), Microsoft.Win32.RegistryValueKind.String);
+                    else
+                        k.DeleteValue("AutoConfigURL", false);
+                }
             }
             File.Delete(ProxyBackupFile);
             NotifyProxyChanged();
@@ -651,7 +686,9 @@ namespace LetMeIn
                 cia = null;
                 return false;
             }
-            SetSystemProxy("https=127.0.0.1:" + proxyPort);
+            string note = ExistingProxyNote();
+            if (note != null) Log(note);
+            SetSystemProxy("https=127.0.0.1:" + proxyPort, "http://127.0.0.1:" + proxyPort + "/proxy.pac");
             File.WriteAllText(StrategyFile, args);
             SetStatus("Status: RUNNING (proxy 127.0.0.1:" + proxyPort + ")");
             return true;

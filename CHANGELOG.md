@@ -6,6 +6,20 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-11
+
+### Changed
+- Browsers are no longer routed through LetMeIn. Besides the `ProxyServer`
+  value that Discord's updater reads, LetMeIn now sets a PAC script (served at
+  `http://127.0.0.1:<port>/proxy.pac`) that sends only Discord's domains to the
+  proxy and everything else DIRECT. Chrome and Edge keep their own DNS (including
+  Secure DNS) and QUIC for all other sites. Checked with Edge: a non-Discord
+  site made no connection through LetMeIn, while discord.com loaded through it.
+- The log warns when you already use a Windows proxy or PAC script that LetMeIn
+  is about to replace while it runs.
+- The saved Windows proxy backup now also covers `AutoConfigURL`. Backups made by
+  older versions are still restored correctly.
+
 ## [0.3.2] - 2026-12-11
 
 ### Changed
@@ -72,7 +86,8 @@ All notable changes to this project are documented here. The format follows
 - Temporary Windows proxy setting so Discord's in-process updater works,
   restored on stop and after a crash.
 
-[Unreleased]: https://github.com/swizes/LetMeIn/compare/v0.3.2...HEAD
+[Unreleased]: https://github.com/swizes/LetMeIn/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/swizes/LetMeIn/compare/v0.3.2...v0.4.0
 [0.3.2]: https://github.com/swizes/LetMeIn/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/swizes/LetMeIn/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/swizes/LetMeIn/compare/v0.2.0...v0.3.0

@@ -52,13 +52,20 @@ Discord ──► front proxy 127.0.0.1:1080 ──► ByeDPI 127.0.0.1:1081 ─
   accepts SOCKS5 and HTTP CONNECT, resolves hostnames over DNS-over-HTTPS
   (`https://1.1.1.1/dns-query`), and hands ByeDPI the real IP address.
 - **Discord** is started with `--proxy-server=socks5://127.0.0.1:1080`.
-- **System proxy.** Discord 1.0.9273 and later runs its update check in-process
-  and reads only the Windows proxy setting. While LetMeIn runs it sets
-  `https=127.0.0.1:1080` in `HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings`.
+- **System proxy, scoped to Discord.** Discord 1.0.9273 and later runs its
+  update check in-process and reads only the Windows proxy setting. While
+  LetMeIn runs it sets, in
+  `HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings`:
+  - `ProxyServer` = `https=127.0.0.1:<port>`, which is what Discord's updater reads;
+  - `AutoConfigURL` = `http://127.0.0.1:<port>/proxy.pac`, a small PAC script
+    that LetMeIn serves itself. Browsers (Chrome, Edge) follow it, and it sends
+    only Discord's domains to the proxy and everything else **DIRECT**, so
+    normal browsing, your own DNS settings and QUIC are untouched.
+
   The previous values are saved to `%LocalAppData%\LetMeIn\proxy-backup.txt` and
-  restored on stop, or on the next launch after a crash. Only Discord's
-  domains go through ByeDPI; every other HTTPS connection is passed straight
-  through by the proxy, untouched.
+  restored on stop, or on the next launch after a crash. Any other program that
+  uses the Windows proxy for HTTPS is sent through LetMeIn, which passes
+  non-Discord connections straight through.
 
 ## Build from source
 
@@ -76,7 +83,7 @@ builds with the stock compiler and no SDK.
 src/LetMeIn/
   Program.cs       entry point
   MainForm.cs      UI, tray, startup setting, ByeDPI management, settings search, system proxy
-  FrontProxy.cs    SOCKS5 / HTTP CONNECT proxy with DNS-over-HTTPS
+  FrontProxy.cs    SOCKS5 / HTTP CONNECT proxy with DNS-over-HTTPS; serves the PAC script
   Updater.cs       checks GitHub Releases, verifies and swaps in a new exe
   Native.cs        Win32 helpers (non-inheritable sockets, kill-with-parent job)
   AssemblyInfo.cs  product metadata (version is generated from VERSION)
@@ -151,9 +158,10 @@ The app icon lives in `assets/`; `tools/make-icon.ps1` regenerates
 
 ## What LetMeIn changes on your PC
 
-- While the proxy runs it sets `https=127.0.0.1:<port>` as your Windows proxy
-  (previous values are restored on Stop or Exit, or on the next launch after a
-  crash).
+- While the proxy runs it sets `https=127.0.0.1:<port>` and a PAC script
+  address as your Windows proxy settings (previous values are restored on Stop
+  or Exit, or on the next launch after a crash). If you already use a proxy or
+  PAC script, LetMeIn says so in the log and replaces it only while it runs.
 - The optional startup checkbox adds one value, `LetMeIn`, under
   `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`.
 - Everything else lives in `%LocalAppData%\LetMeIn` (ByeDPI, settings, log).
