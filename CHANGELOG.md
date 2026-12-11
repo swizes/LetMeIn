@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- The settings search checks Discord's update CDN by bare host instead of a
+  download path that contained a specific Discord version number.
+
 ## [0.3.1] - 2026-12-11
 
 ### Fixed

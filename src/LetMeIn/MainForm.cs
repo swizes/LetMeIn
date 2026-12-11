@@ -46,14 +46,16 @@ namespace LetMeIn
         };
 
         // Hosts checked through the proxy. The first CoreHosts entries are needed
-        // to use Discord at all; the rest are for its updater.
+        // to use Discord at all; the rest are for its updater. Only the TLS handshake
+        // matters (any HTTP status counts), so these are bare hosts with no
+        // version-specific paths.
         const int CoreHosts = 3;
         static readonly string[] TestUrls = new string[] {
             "https://discord.com",
             "https://gateway.discord.gg",
             "https://cdn.discordapp.com",
             "https://updates.discord.com",
-            "https://stable.dl2.discordapp.net/distro/app/stable/win/x64/1.0.9273/discord_utils/1/full.distro"
+            "https://stable.dl2.discordapp.net"
         };
 
         TextBox txtArgs;
