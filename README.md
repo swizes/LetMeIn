@@ -74,8 +74,29 @@ src/LetMeIn/
   Program.cs       entry point
   MainForm.cs      UI, tray, startup setting, ByeDPI management, settings search, system proxy
   FrontProxy.cs    SOCKS5 / HTTP CONNECT proxy with DNS-over-HTTPS
-  AssemblyInfo.cs  version and product metadata
+  AssemblyInfo.cs  product metadata (version is generated from VERSION)
+assets/            app icon (icon.png source, icon.ico generated)
+tools/             helper scripts
+VERSION            current version
 ```
+
+## Releases and versioning
+
+LetMeIn follows [Semantic Versioning](https://semver.org/). The single source of
+truth is the `VERSION` file; `build.ps1` stamps it into the exe (shown in the
+window title) and the changes for each version are listed in
+[CHANGELOG.md](CHANGELOG.md).
+
+To publish a release:
+
+1. Add a `## [x.y.z] - date` section to `CHANGELOG.md` and put `x.y.z` in `VERSION`.
+2. Commit, then tag and push: `git tag vx.y.z` and `git push origin vx.y.z`.
+3. The `release` workflow builds the exe and creates the GitHub release with
+   `LetMeIn.exe`, its SHA-256 file and the changelog section as notes. It fails
+   if the tag does not match `VERSION` or the changelog entry is missing.
+
+The app icon lives in `assets/`; `tools/make-icon.ps1` regenerates
+`assets/icon.ico` from `assets/icon.png`.
 
 ## Limitations
 

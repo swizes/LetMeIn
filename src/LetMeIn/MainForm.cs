@@ -85,6 +85,24 @@ namespace LetMeIn
             }
         }
 
+        // Version comes from the VERSION file via build.ps1.
+        static string AppVersion()
+        {
+            object[] a = typeof(MainForm).Assembly.GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false);
+            return a.Length > 0 ? ((System.Reflection.AssemblyInformationalVersionAttribute)a[0]).InformationalVersion : "dev";
+        }
+
+        // The app icon is embedded in the exe (assets/icon.ico).
+        static Icon LoadIcon(int size)
+        {
+            try
+            {
+                using (Stream s = typeof(MainForm).Assembly.GetManifestResourceStream("LetMeIn.icon.ico"))
+                    return new Icon(s, size, size);
+            }
+            catch { return SystemIcons.Application; }
+        }
+
         // In background mode the window stays hidden until the user opens it from the tray.
         protected override void SetVisibleCore(bool value)
         {
@@ -103,7 +121,8 @@ namespace LetMeIn
         {
             backgroundMode = Array.IndexOf(args, "--background") >= 0;
             allowVisible = !backgroundMode;
-            Text = "LetMeIn";
+            Text = "LetMeIn v" + AppVersion();
+            Icon = LoadIcon(32);
             Width = 640;
             Height = 480;
             StartPosition = FormStartPosition.CenterScreen;
@@ -145,7 +164,7 @@ namespace LetMeIn
             };
             Controls.Add(chkAuto);
 
-            tray = new NotifyIcon { Icon = SystemIcons.Shield, Text = "LetMeIn", Visible = true };
+            tray = new NotifyIcon { Icon = LoadIcon(SystemInformation.SmallIconSize.Width), Text = "LetMeIn v" + AppVersion(), Visible = true };
             ContextMenuStrip menu = new ContextMenuStrip();
             menu.Items.Add("Open", null, delegate { ShowWindow(); });
             menu.Items.Add("Start proxy", null, delegate { if (!busy) Run(DoProxyOnly); });
@@ -177,7 +196,7 @@ namespace LetMeIn
                 tray.Visible = false;
                 StopProxy();
             };
-            Log("Ready. Click 'Find settings automatically' first, then 'Start + open Discord'.");
+            Log("LetMeIn v" + AppVersion() + ". Click 'Find settings automatically' first, then 'Start + open Discord'.");
             Log("Note: while running, the Windows system proxy points at ByeDPI. Stop or exiting restores it.");
             try { RestoreSystemProxy(); } catch { } // recover from a previous crash
 

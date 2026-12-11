@@ -1,0 +1,39 @@
+# Changelog
+
+All notable changes to this project are documented here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
+[Semantic Versioning](https://semver.org/).
+
+## [Unreleased]
+
+## [0.2.0] - 2026-12-11
+
+### Added
+- App icon, embedded in the exe and used for the window and the tray.
+- Tray icon. Closing the window hides LetMeIn while the proxy runs; Exit in the
+  tray menu quits and restores the Windows proxy setting.
+- Option to run in the background when Windows starts, with no window.
+- "Start proxy only" button: open Discord normally afterwards.
+- Log file at `%LocalAppData%\LetMeIn\log.txt`.
+- Version shown in the window title and the tray tooltip.
+
+### Changed
+- Only Discord domains go through ByeDPI; all other connections pass straight
+  through the local proxy.
+- The settings search now reports which hosts failed and why, keeps the best
+  partial match when none passes everything, and warns when DNS-over-HTTPS is
+  unreachable.
+- The settings search asks before stopping a running proxy.
+- Only one instance can run at a time.
+
+## [0.1.0] - 2026-12-11
+
+### Added
+- First version: ByeDPI launcher for Discord with automatic settings search.
+- Front proxy (SOCKS5 and HTTP CONNECT) with DNS-over-HTTPS lookups.
+- Temporary Windows proxy setting so Discord's in-process updater works,
+  restored on stop and after a crash.
+
+[Unreleased]: https://github.com/swizes/LetMeIn/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/swizes/LetMeIn/compare/v0.1.0...v0.2.0
+[0.1.0]: https://github.com/swizes/LetMeIn/releases/tag/v0.1.0
