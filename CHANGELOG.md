@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-12-11
+
 ### Changed
 - The settings search checks Discord's update CDN by bare host instead of a
   download path that contained a specific Discord version number.
@@ -70,7 +72,8 @@ All notable changes to this project are documented here. The format follows
 - Temporary Windows proxy setting so Discord's in-process updater works,
   restored on stop and after a crash.
 
-[Unreleased]: https://github.com/swizes/LetMeIn/compare/v0.3.1...HEAD
+[Unreleased]: https://github.com/swizes/LetMeIn/compare/v0.3.2...HEAD
+[0.3.2]: https://github.com/swizes/LetMeIn/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/swizes/LetMeIn/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/swizes/LetMeIn/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/swizes/LetMeIn/compare/v0.1.0...v0.2.0
