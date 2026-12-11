@@ -1,6 +1,6 @@
 # LetMeIn
 
-[![build](https://github.com/OWNER/LetMeIn/actions/workflows/build.yml/badge.svg)](https://github.com/OWNER/LetMeIn/actions/workflows/build.yml)
+[![build](https://github.com/swizes/LetMeIn/actions/workflows/build.yml/badge.svg)](https://github.com/swizes/LetMeIn/actions/workflows/build.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 A small Windows app that gets Discord working on networks where it is blocked by
