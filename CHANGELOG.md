@@ -6,6 +6,16 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-11
+
+### Added
+- In-app updates. LetMeIn checks GitHub Releases a few seconds after it starts
+  (switch it off with the checkbox) and from a "Check for updates" link and the
+  tray menu. When a newer version exists the link reads "Update to vX.Y.Z".
+  Clicking it asks first, downloads the new exe, verifies its SHA-256, replaces
+  itself and restarts, resuming the proxy if it was running. Nothing is ever
+  installed without a click.
+
 ### Changed
 - Three launch buttons: **Start** (proxy only), **Open Discord** (launch only)
   and **Start + open Discord**. The tray menu has Start, Open Discord and Stop.
@@ -39,6 +49,7 @@ All notable changes to this project are documented here. The format follows
 - Temporary Windows proxy setting so Discord's in-process updater works,
   restored on stop and after a crash.
 
-[Unreleased]: https://github.com/swizes/LetMeIn/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/swizes/LetMeIn/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/swizes/LetMeIn/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/swizes/LetMeIn/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/swizes/LetMeIn/releases/tag/v0.1.0

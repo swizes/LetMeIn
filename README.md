@@ -77,11 +77,35 @@ src/LetMeIn/
   Program.cs       entry point
   MainForm.cs      UI, tray, startup setting, ByeDPI management, settings search, system proxy
   FrontProxy.cs    SOCKS5 / HTTP CONNECT proxy with DNS-over-HTTPS
+  Updater.cs       checks GitHub Releases, verifies and swaps in a new exe
   AssemblyInfo.cs  product metadata (version is generated from VERSION)
 assets/            app icon (icon.png source, icon.ico generated)
 tools/             helper scripts
 VERSION            current version
 ```
+
+## Updating
+
+LetMeIn checks GitHub Releases shortly after it starts and tells you when a new
+version exists; the link under the buttons then reads **Update to vX.Y.Z**. You
+can also click **Check for updates** (or use the tray menu) at any time. An
+update downloads the new `LetMeIn.exe`, verifies the SHA-256 published with the
+release, replaces the exe in place and restarts, resuming the proxy if it was
+running. Nothing is installed without your click.
+
+The startup check contacts `api.github.com` and sends no personal data. Untick
+**Check GitHub for updates when LetMeIn starts** to turn it off. The checksum
+protects against corrupted downloads; it comes from the same release as the
+exe, so it does not replace trusting this repository.
+
+## Windows SmartScreen ("Run anyway")
+
+`LetMeIn.exe` is not code-signed, so the first run of a freshly downloaded copy
+shows "Windows protected your PC". Click **More info**, then **Run anyway**. To
+avoid the prompt, right-click the exe, open **Properties** and tick **Unblock**
+(or run `Unblock-File .\LetMeIn.exe` in PowerShell) before the first run.
+Updates installed by LetMeIn itself do not trigger it, and starting LetMeIn
+with Windows never does.
 
 ## Releases and versioning
 

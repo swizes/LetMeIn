@@ -67,6 +67,11 @@ namespace LetMeIn
         bool backgroundMode;   // started with --background (e.g. at Windows login): no window
         bool allowVisible;
         bool exiting;
+        bool autoStartProxy;   // started with --start (e.g. after an update): window visible, proxy on
+        LinkLabel lnkUpdate;
+        CheckBox chkUpdates;
+        UpdateInfo pendingUpdate;
+        static readonly string NoUpdateCheckFile = Path.Combine(DataDir, "no-update-check");
 
         const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
 
@@ -120,6 +125,7 @@ namespace LetMeIn
         public MainForm(string[] args)
         {
             backgroundMode = Array.IndexOf(args, "--background") >= 0;
+            autoStartProxy = Array.IndexOf(args, "--start") >= 0;
             allowVisible = !backgroundMode;
             Text = "LetMeIn v" + AppVersion();
             Icon = LoadIcon(32);
@@ -158,7 +164,7 @@ namespace LetMeIn
             };
             Controls.Add(btnProxy); Controls.Add(btnOpen); Controls.Add(btnStart); Controls.Add(btnStop); Controls.Add(btnFind);
 
-            chkAuto = new CheckBox { Left = 12, Top = 138, Width = 560, Height = 22, Text = "Run in the background when Windows starts (tray icon)" };
+            chkAuto = new CheckBox { Left = 12, Top = 136, Width = 440, Height = 22, Text = "Run in the background when Windows starts (tray icon)" };
             try { chkAuto.Checked = IsAutoStart(); } catch { }
             chkAuto.CheckedChanged += delegate
             {
@@ -167,19 +173,43 @@ namespace LetMeIn
             };
             Controls.Add(chkAuto);
 
+            chkUpdates = new CheckBox { Left = 12, Top = 160, Width = 440, Height = 22, Text = "Check GitHub for updates when LetMeIn starts" };
+            chkUpdates.Checked = !File.Exists(NoUpdateCheckFile);
+            chkUpdates.CheckedChanged += delegate
+            {
+                try
+                {
+                    if (chkUpdates.Checked) File.Delete(NoUpdateCheckFile);
+                    else File.WriteAllText(NoUpdateCheckFile, "");
+                }
+                catch { }
+            };
+            Controls.Add(chkUpdates);
+
+            // Shows "Check for updates", or "Update to vX" once a newer release is found.
+            lnkUpdate = new LinkLabel { Left = 470, Top = 138, Width = 220, Height = 22, Text = "Check for updates", TextAlign = ContentAlignment.MiddleRight };
+            lnkUpdate.LinkClicked += delegate
+            {
+                UpdateInfo u = pendingUpdate;
+                if (u != null) Run(delegate { ConfirmAndApply(u); });
+                else Run(delegate { DoCheckUpdate(true); });
+            };
+            Controls.Add(lnkUpdate);
+
             tray = new NotifyIcon { Icon = LoadIcon(SystemInformation.SmallIconSize.Width), Text = "LetMeIn v" + AppVersion(), Visible = true };
             ContextMenuStrip menu = new ContextMenuStrip();
             menu.Items.Add("Open", null, delegate { ShowWindow(); });
             menu.Items.Add("Start", null, delegate { if (!busy) Run(DoProxyOnly); });
             menu.Items.Add("Open Discord", null, delegate { DoOpenDiscord(); });
             menu.Items.Add("Stop", null, delegate { StopProxy(); SetStatus("Status: stopped"); Log("Stopped."); });
+            menu.Items.Add("Check for updates", null, delegate { if (!busy) Run(delegate { DoCheckUpdate(true); }); });
             menu.Items.Add("Exit", null, delegate { exiting = true; Close(); });
             tray.ContextMenuStrip = menu;
             tray.DoubleClick += delegate { ShowWindow(); };
 
             txtLog = new TextBox
             {
-                Left = 12, Top = 166, Width = 680, Height = 266,
+                Left = 12, Top = 190, Width = 680, Height = 242,
                 Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical,
                 Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right
             };
@@ -204,11 +234,74 @@ namespace LetMeIn
             Log("Note: while running, the Windows system proxy points at ByeDPI. Stop or exiting restores it.");
             try { RestoreSystemProxy(); } catch { } // recover from a previous crash
 
-            if (backgroundMode)
+            IntPtr handle = Handle; // create the handle so worker threads can post to the UI
+            if (backgroundMode || autoStartProxy) Run(DoProxyOnly);
+
+            if (!File.Exists(NoUpdateCheckFile))
             {
-                IntPtr handle = Handle; // create the handle so worker threads can post to the UI
-                Run(DoProxyOnly);
+                // Quiet check a few seconds after start: it only tells you, it never installs by itself.
+                Thread t = new Thread(delegate () { Thread.Sleep(5000); DoCheckUpdate(false); });
+                t.IsBackground = true;
+                t.Start();
             }
+        }
+
+        // ---------- updates ----------
+        static Version CurrentVersion()
+        {
+            Version v;
+            return Version.TryParse(AppVersion(), out v) ? v : new Version(0, 0, 0);
+        }
+
+        // interactive = the user asked; otherwise it runs quietly at startup.
+        void DoCheckUpdate(bool interactive)
+        {
+            UpdateInfo u;
+            try { u = Updater.CheckLatest(); }
+            catch (Exception ex)
+            {
+                if (interactive) Log("Could not check for updates: " + ex.Message);
+                return;
+            }
+            Version current = CurrentVersion();
+            if (u == null || u.Version <= current)
+            {
+                if (interactive) Log("You are up to date (v" + current + ").");
+                return;
+            }
+
+            pendingUpdate = u;
+            BeginInvoke((Action)delegate { lnkUpdate.Text = "Update to v" + u.Version; });
+            Log("Update available: v" + u.Version + " (you have v" + current + ").");
+            if (interactive) ConfirmAndApply(u);
+            else BeginInvoke((Action)delegate
+            {
+                tray.ShowBalloonTip(5000, "LetMeIn", "Version " + u.Version + " is available. Open LetMeIn to update.", ToolTipIcon.Info);
+            });
+        }
+
+        void ConfirmAndApply(UpdateInfo u)
+        {
+            DialogResult r = DialogResult.No;
+            Invoke((Action)delegate
+            {
+                r = MessageBox.Show(this, "Install LetMeIn v" + u.Version + " now? LetMeIn will restart.",
+                    "LetMeIn", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+            });
+            if (r == DialogResult.Yes) DoApplyUpdate(u);
+        }
+
+        void DoApplyUpdate(UpdateInfo u)
+        {
+            Log("Downloading v" + u.Version + "...");
+            string exe = Application.ExecutablePath;
+            string path = Updater.DownloadVerified(u, exe);
+            Log("Checksum OK. Restarting...");
+            bool running = cia != null && !cia.HasExited;
+            string args = "--wait-for=" + Process.GetCurrentProcess().Id + (backgroundMode ? " --background" : running ? " --start" : "");
+            Updater.SwapAndStart(exe, path, args);
+            exiting = true; // the new copy takes over; this one stops the proxy and quits
+            BeginInvoke((Action)delegate { Close(); });
         }
 
         // ---------- helpers ----------

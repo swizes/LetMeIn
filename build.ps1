@@ -1,15 +1,20 @@
 # Builds dist\LetMeIn.exe with the C# compiler that ships with Windows
 # (.NET Framework 4.x). No SDK or extra install needed.
-# The version comes from the VERSION file (MAJOR.MINOR.PATCH).
+# The version comes from the VERSION file (MAJOR.MINOR.PATCH); -Version and
+# -OutDir override it (used for testing the updater).
+param(
+    [string]$Version,
+    [string]$OutDir
+)
 $ErrorActionPreference = "Stop"
 
 $csc = Join-Path $env:WINDIR "Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 if (-not (Test-Path $csc)) { throw "csc.exe not found at $csc" }
 
-$version = (Get-Content (Join-Path $PSScriptRoot "VERSION") -Raw).Trim()
-if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "VERSION must look like 1.2.3, got '$version'" }
+if (-not $Version) { $Version = (Get-Content (Join-Path $PSScriptRoot "VERSION") -Raw).Trim() }
+if ($Version -notmatch '^\d+\.\d+\.\d+$') { throw "Version must look like 1.2.3, got '$Version'" }
 
-$out = Join-Path $PSScriptRoot "dist"
+$out = if ($OutDir) { $OutDir } else { Join-Path $PSScriptRoot "dist" }
 $obj = Join-Path $out "obj"
 New-Item -ItemType Directory -Force $obj | Out-Null
 
@@ -17,9 +22,9 @@ New-Item -ItemType Directory -Force $obj | Out-Null
 $versionInfo = Join-Path $obj "VersionInfo.cs"
 @"
 using System.Reflection;
-[assembly: AssemblyVersion("$version.0")]
-[assembly: AssemblyFileVersion("$version.0")]
-[assembly: AssemblyInformationalVersion("$version")]
+[assembly: AssemblyVersion("$Version.0")]
+[assembly: AssemblyFileVersion("$Version.0")]
+[assembly: AssemblyInformationalVersion("$Version")]
 "@ | Set-Content $versionInfo -Encoding UTF8
 
 $icon = Join-Path $PSScriptRoot "assets\icon.ico"
@@ -34,4 +39,4 @@ $sources = @(Get-ChildItem (Join-Path $PSScriptRoot "src\LetMeIn") -Filter *.cs 
     $sources
 
 if ($LASTEXITCODE -ne 0) { throw "Build failed." }
-Write-Host "Built $out\LetMeIn.exe (version $version)"
+Write-Host "Built $out\LetMeIn.exe (version $Version)"
