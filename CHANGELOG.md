@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-12
+
+### Added
+- Restarts a Discord that was open before the proxy was ready: automatically at
+  Windows startup, after asking when you press **Start**. A checkbox (on by
+  default) turns this off. Updating LetMeIn does not restart Discord.
+
 ## [0.4.1] - 2026-12-12
 
 ### Fixed
@@ -95,7 +102,8 @@ All notable changes to this project are documented here. The format follows
 - Temporary Windows proxy setting so Discord's in-process updater works,
   restored on stop and after a crash.
 
-[Unreleased]: https://github.com/swizes/LetMeIn/compare/v0.4.1...HEAD
+[Unreleased]: https://github.com/swizes/LetMeIn/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/swizes/LetMeIn/compare/v0.4.1...v0.5.0
 [0.4.1]: https://github.com/swizes/LetMeIn/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/swizes/LetMeIn/compare/v0.3.2...v0.4.0
 [0.3.2]: https://github.com/swizes/LetMeIn/compare/v0.3.1...v0.3.2

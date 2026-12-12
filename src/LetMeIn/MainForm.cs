@@ -76,6 +76,59 @@ namespace LetMeIn
         CheckBox chkUpdates;
         UpdateInfo pendingUpdate;
         static readonly string NoUpdateCheckFile = Path.Combine(DataDir, "no-update-check");
+        CheckBox chkRestart;
+        static readonly string NoDiscordRestartFile = Path.Combine(DataDir, "no-discord-restart");
+        bool loginStart;    // first proxy start of a Windows-startup launch
+        bool afterUpdate;   // relaunched by the updater (--wait-for): Discord already used the proxy
+
+        enum DiscordAction { Nothing, Restart, Ask }
+
+        // What to do about a Discord that was open before the proxy became ready.
+        // Restarting can end a voice call, so it is only automatic right after login.
+        static DiscordAction DecideDiscordAction(bool enabled, bool discordOpen, bool atLogin, bool updated)
+        {
+            if (!enabled || !discordOpen || updated) return DiscordAction.Nothing;
+            return atLogin ? DiscordAction.Restart : DiscordAction.Ask;
+        }
+
+        static bool DiscordAutoStartsMinimized()
+        {
+            using (Microsoft.Win32.RegistryKey k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(RunKey))
+                return k != null && Convert.ToString(k.GetValue("Discord")).Contains("--start-minimized");
+        }
+
+        void RestartDiscordIfOpen(bool atLogin, bool updated)
+        {
+            Process[] running = Process.GetProcessesByName("Discord");
+            DiscordAction action = DecideDiscordAction(!File.Exists(NoDiscordRestartFile), running.Length > 0, atLogin, updated);
+            if (action == DiscordAction.Nothing) return;
+
+            string discord = FindDiscordExe();
+            if (discord == null) return;
+
+            if (action == DiscordAction.Ask)
+            {
+                DialogResult r = DialogResult.No;
+                Invoke((Action)delegate
+                {
+                    r = MessageBox.Show(this, "Discord was already open. Restart it so it uses the proxy? This ends any voice call.",
+                        "LetMeIn", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2);
+                });
+                if (r != DialogResult.Yes) { Log("Discord left running. Restart it if it cannot connect."); return; }
+                running = Process.GetProcessesByName("Discord");
+            }
+
+            // Bring it back the way it was: hidden in the tray stays hidden.
+            bool hasWindow = false;
+            foreach (Process p in running) { try { if (p.MainWindowHandle != IntPtr.Zero) hasWindow = true; } catch { } }
+            bool minimized = !hasWindow || (atLogin && DiscordAutoStartsMinimized());
+
+            foreach (Process p in running) { try { p.Kill(); p.WaitForExit(3000); } catch { } }
+            Thread.Sleep(1000);
+            string args = "--proxy-server=socks5://127.0.0.1:" + proxyPort + (minimized ? " --start-minimized" : "");
+            Process.Start(new ProcessStartInfo(discord, args) { UseShellExecute = false });
+            Log("Restarted Discord so it uses the proxy.");
+        }
 
         const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
 
@@ -131,6 +184,9 @@ namespace LetMeIn
             backgroundMode = Array.IndexOf(args, "--background") >= 0;
             autoStartProxy = Array.IndexOf(args, "--start") >= 0;
             allowVisible = !backgroundMode;
+            foreach (string a in args)
+                if (a.StartsWith("--wait-for=")) afterUpdate = true;
+            loginStart = backgroundMode && !afterUpdate;
             Text = "LetMeIn v" + AppVersion();
             Icon = LoadIcon(32);
             Width = 720;
@@ -190,6 +246,19 @@ namespace LetMeIn
             };
             Controls.Add(chkUpdates);
 
+            chkRestart = new CheckBox { Left = 12, Top = 184, Width = 560, Height = 22, Text = "Restart Discord if it was open before the proxy was ready" };
+            chkRestart.Checked = !File.Exists(NoDiscordRestartFile);
+            chkRestart.CheckedChanged += delegate
+            {
+                try
+                {
+                    if (chkRestart.Checked) File.Delete(NoDiscordRestartFile);
+                    else File.WriteAllText(NoDiscordRestartFile, "");
+                }
+                catch { }
+            };
+            Controls.Add(chkRestart);
+
             // Shows "Check for updates", or "Update to vX" once a newer release is found.
             lnkUpdate = new LinkLabel { Left = 470, Top = 138, Width = 220, Height = 22, Text = "Check for updates", TextAlign = ContentAlignment.MiddleRight };
             lnkUpdate.LinkClicked += delegate
@@ -213,7 +282,7 @@ namespace LetMeIn
 
             txtLog = new TextBox
             {
-                Left = 12, Top = 190, Width = 680, Height = 242,
+                Left = 12, Top = 214, Width = 680, Height = 218,
                 Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical,
                 Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right
             };
@@ -748,10 +817,14 @@ namespace LetMeIn
         // Proxy only: open Discord yourself, normally. Used for the tray and Windows startup.
         void DoProxyOnly()
         {
+            bool atLogin = loginStart, updated = afterUpdate;
+            loginStart = false;
+            afterUpdate = false;
             string args = GetArgs();
             if (args.Length == 0) args = Strategies[0];
-            if (StartProxyCore(args))
-                Log("Proxy running. Open Discord normally (restart it if it was already open).");
+            if (!StartProxyCore(args)) return;
+            Log("Proxy running. Open Discord normally.");
+            RestartDiscordIfOpen(atLogin, updated);
         }
     }
 }

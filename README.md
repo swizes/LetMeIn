@@ -35,6 +35,12 @@ LetMeIn each time. **Start** does the same thing for the current session
 without touching the startup setting. If Discord was already open when
 the proxy started, restart Discord.
 
+If Discord also starts with Windows and gets there first, LetMeIn restarts it
+once the proxy is ready, minimized if that is how it was. When you press
+**Start** yourself with Discord already open, it asks first, because a restart
+ends any voice call. Untick **Restart Discord if it was open before the proxy
+was ready** to turn both off.
+
 Each run is also logged to `%LocalAppData%\LetMeIn\log.txt`.
 
 ## How it works
