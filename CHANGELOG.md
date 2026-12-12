@@ -6,6 +6,15 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-12
+
+### Fixed
+- Internet access could be lost after **Stop** or **Exit**. If a LetMeIn that
+  was killed had left its proxy in the Windows settings, the next run saved that
+  as "your" setting and later restored it, pointing Windows at a proxy that was
+  no longer running. LetMeIn now never saves or restores its own values, and
+  clears its leftovers on start and stop.
+
 ## [0.4.0] - 2026-12-11
 
 ### Changed
@@ -86,7 +95,8 @@ All notable changes to this project are documented here. The format follows
 - Temporary Windows proxy setting so Discord's in-process updater works,
   restored on stop and after a crash.
 
-[Unreleased]: https://github.com/swizes/LetMeIn/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/swizes/LetMeIn/compare/v0.4.1...HEAD
+[0.4.1]: https://github.com/swizes/LetMeIn/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/swizes/LetMeIn/compare/v0.3.2...v0.4.0
 [0.3.2]: https://github.com/swizes/LetMeIn/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/swizes/LetMeIn/compare/v0.3.0...v0.3.1

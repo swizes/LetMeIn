@@ -468,9 +468,12 @@ namespace LetMeIn
                     object en = k.GetValue("ProxyEnable");
                     object sv = k.GetValue("ProxyServer");
                     object pac = k.GetValue("AutoConfigURL");
-                    File.WriteAllText(ProxyBackupFile,
-                        (en == null ? "" : en.ToString()) + "\n" + (sv == null ? "" : sv.ToString()) +
-                        "\n" + (pac == null ? "" : pac.ToString()));
+                    string oldEnable = en == null ? "" : en.ToString();
+                    string oldServer = sv == null ? "" : sv.ToString();
+                    string oldPac = pac == null ? "" : pac.ToString();
+                    // Never remember a leftover of our own as the user's setting.
+                    WithoutOwnValues(ref oldEnable, ref oldServer, ref oldPac);
+                    File.WriteAllText(ProxyBackupFile, oldEnable + "\n" + oldServer + "\n" + oldPac);
                 }
                 k.SetValue("ProxyServer", hostPort, Microsoft.Win32.RegistryValueKind.String);
                 k.SetValue("ProxyEnable", 1, Microsoft.Win32.RegistryValueKind.DWord);
@@ -497,31 +500,68 @@ namespace LetMeIn
             return null;
         }
 
+        // The exact shapes SetSystemProxy writes (ports come from FindFreePort(1080)).
+        static bool IsOwnProxy(string server)
+        {
+            Match m = Regex.Match(server, @"^https=127\.0\.0\.1:(\d{4})$");
+            if (!m.Success) return false;
+            int port = int.Parse(m.Groups[1].Value);
+            return port >= PreferredProxyPort && port < PreferredProxyPort + 200;
+        }
+
+        static bool IsOwnPac(string url)
+        {
+            return Regex.IsMatch(url, @"^http://127\.0\.0\.1:\d+/proxy\.pac$");
+        }
+
+        // Replaces saved values that are really LetMeIn's own with "not set", so that
+        // restoring can never point Windows at a proxy that is no longer running.
+        static void WithoutOwnValues(ref string enable, ref string server, ref string pac)
+        {
+            if (IsOwnProxy(server)) { enable = "0"; server = ""; }
+            if (pac != null && IsOwnPac(pac)) pac = "";
+        }
+
         static void RestoreSystemProxy()
         {
-            if (!File.Exists(ProxyBackupFile)) return;
-            string[] p = File.ReadAllText(ProxyBackupFile).Split('\n');
             using (Microsoft.Win32.RegistryKey k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(InetKey, true))
             {
-                int en;
-                if (p.Length > 0 && int.TryParse(p[0].Trim(), out en))
-                    k.SetValue("ProxyEnable", en, Microsoft.Win32.RegistryValueKind.DWord);
-                else
-                    k.SetValue("ProxyEnable", 0, Microsoft.Win32.RegistryValueKind.DWord);
-                if (p.Length > 1 && p[1].Trim().Length > 0)
-                    k.SetValue("ProxyServer", p[1].Trim(), Microsoft.Win32.RegistryValueKind.String);
-                else
-                    k.DeleteValue("ProxyServer", false);
-                // Backups from versions before 0.4.0 have no third line; leave AutoConfigURL alone then.
-                if (p.Length > 2)
+                string nowServer = Convert.ToString(k.GetValue("ProxyServer"));
+                string nowPac = Convert.ToString(k.GetValue("AutoConfigURL"));
+
+                if (!File.Exists(ProxyBackupFile))
                 {
-                    if (p[2].Trim().Length > 0)
-                        k.SetValue("AutoConfigURL", p[2].Trim(), Microsoft.Win32.RegistryValueKind.String);
+                    // No backup: only clear away leftovers of our own.
+                    if (!IsOwnProxy(nowServer) && !IsOwnPac(nowPac)) return;
+                    if (IsOwnProxy(nowServer))
+                    {
+                        k.SetValue("ProxyEnable", 0, Microsoft.Win32.RegistryValueKind.DWord);
+                        k.DeleteValue("ProxyServer", false);
+                    }
+                    if (IsOwnPac(nowPac)) k.DeleteValue("AutoConfigURL", false);
+                }
+                else
+                {
+                    string[] p = File.ReadAllText(ProxyBackupFile).Split('\n');
+                    string enable = p.Length > 0 ? p[0].Trim() : "";
+                    string server = p.Length > 1 ? p[1].Trim() : "";
+                    // Backups from versions before 0.4.0 have no third line (null).
+                    string pac = p.Length > 2 ? p[2].Trim() : null;
+                    WithoutOwnValues(ref enable, ref server, ref pac);
+
+                    int en;
+                    k.SetValue("ProxyEnable", int.TryParse(enable, out en) ? en : 0, Microsoft.Win32.RegistryValueKind.DWord);
+                    if (server.Length > 0)
+                        k.SetValue("ProxyServer", server, Microsoft.Win32.RegistryValueKind.String);
                     else
+                        k.DeleteValue("ProxyServer", false);
+                    if (pac != null && pac.Length > 0)
+                        k.SetValue("AutoConfigURL", pac, Microsoft.Win32.RegistryValueKind.String);
+                    else if (pac != null || IsOwnPac(nowPac))
                         k.DeleteValue("AutoConfigURL", false);
+                    File.Delete(ProxyBackupFile);
                 }
             }
-            File.Delete(ProxyBackupFile);
             NotifyProxyChanged();
         }
 
