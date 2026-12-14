@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-14
+
+### Removed
+- The "Bypass blocks in browsers" toggle added in 0.6.0. LetMeIn is Discord only
+  again: browsers send just Discord's domains through it.
+
 ## [0.6.0] - 2026-12-14
 
 ### Added
@@ -109,7 +115,8 @@ All notable changes to this project are documented here. The format follows
 - Temporary Windows proxy setting so Discord's in-process updater works,
   restored on stop and after a crash.
 
-[Unreleased]: https://github.com/swizes/LetMeIn/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/swizes/LetMeIn/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/swizes/LetMeIn/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/swizes/LetMeIn/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/swizes/LetMeIn/compare/v0.4.1...v0.5.0
 [0.4.1]: https://github.com/swizes/LetMeIn/compare/v0.4.0...v0.4.1

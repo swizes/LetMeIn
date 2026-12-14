@@ -26,16 +26,6 @@ While the proxy runs, closing the window just hides LetMeIn in the system tray.
 **Stop**, or **Exit** from the tray icon's menu, shuts the proxy down and
 restores your Windows proxy setting.
 
-### Other blocked sites
-
-Tick **Also bypass blocks in browsers** (or **Bypass in browsers** in the tray
-menu) to send all HTTPS browsing through ByeDPI and DNS-over-HTTPS; untick it
-when you are done. It helps with blocks by DNS or by site name (DPI). It cannot
-help when the server's IP address is blocked or the site refuses visitors from
-your country; those need a VPN. Some sites may misbehave while it is on, and
-other programs that use the Windows HTTPS proxy are affected too. Reload the
-page after switching.
-
 ### Run it permanently
 
 Tick **Run in the background when Windows starts (tray icon)**. From then on
@@ -195,8 +185,7 @@ connections it makes besides the Discord traffic you asked for are:
   switched off with the checkbox.
 - `1.1.1.1` (Cloudflare DNS-over-HTTPS) to look up the addresses of Discord's own
   domains, so your ISP's DNS cannot redirect them. Only Discord hostnames are
-  sent there; other connections use your normal DNS. While **bypass in browsers**
-  is on, the names of all sites you open over HTTPS are sent there.
+  sent there; other connections use your normal DNS.
 
 ## Credits
 
