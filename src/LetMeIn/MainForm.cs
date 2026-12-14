@@ -259,6 +259,12 @@ namespace LetMeIn
             };
             Controls.Add(chkRestart);
 
+            chkBypass = new CheckBox { Left = 12, Top = 208, Width = 680, Height = 22, Text = "Also bypass blocks in browsers (Chrome, Edge): send all HTTPS sites through ByeDPI" };
+            chkBypass.Checked = File.Exists(BypassAllFile);
+            FrontProxy.BypassAll = chkBypass.Checked;
+            chkBypass.CheckedChanged += delegate { ApplyBypass(chkBypass.Checked); };
+            Controls.Add(chkBypass);
+
             // Shows "Check for updates", or "Update to vX" once a newer release is found.
             lnkUpdate = new LinkLabel { Left = 470, Top = 138, Width = 220, Height = 22, Text = "Check for updates", TextAlign = ContentAlignment.MiddleRight };
             lnkUpdate.LinkClicked += delegate
@@ -275,6 +281,10 @@ namespace LetMeIn
             menu.Items.Add("Start", null, delegate { if (!busy) Run(DoProxyOnly); });
             menu.Items.Add("Open Discord", null, delegate { DoOpenDiscord(); });
             menu.Items.Add("Stop", null, delegate { StopProxy(); SetStatus("Status: stopped"); Log("Stopped."); });
+            ToolStripMenuItem bypassItem = new ToolStripMenuItem("Bypass in browsers");
+            bypassItem.Click += delegate { chkBypass.Checked = !chkBypass.Checked; };
+            menu.Opening += delegate { bypassItem.Checked = chkBypass.Checked; };
+            menu.Items.Add(bypassItem);
             menu.Items.Add("Check for updates", null, delegate { if (!busy) Run(delegate { DoCheckUpdate(true); }); });
             menu.Items.Add("Exit", null, delegate { exiting = true; Close(); });
             tray.ContextMenuStrip = menu;
@@ -282,7 +292,7 @@ namespace LetMeIn
 
             txtLog = new TextBox
             {
-                Left = 12, Top = 214, Width = 680, Height = 218,
+                Left = 12, Top = 238, Width = 680, Height = 194,
                 Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical,
                 Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right
             };
@@ -580,7 +590,31 @@ namespace LetMeIn
 
         static bool IsOwnPac(string url)
         {
-            return Regex.IsMatch(url, @"^http://127\.0\.0\.1:\d+/proxy\.pac$");
+            return Regex.IsMatch(url, @"^http://127\.0\.0\.1:\d+/proxy\.pac(\?v=\d+)?$");
+        }
+
+        // A new address every time, so browsers fetch the script again instead of using a cached one.
+        string PacUrl()
+        {
+            return "http://127.0.0.1:" + proxyPort + "/proxy.pac?v=" + DateTime.UtcNow.Ticks;
+        }
+
+        CheckBox chkBypass;
+        static readonly string BypassAllFile = Path.Combine(DataDir, "bypass-browsers");
+
+        void ApplyBypass(bool on)
+        {
+            FrontProxy.BypassAll = on;
+            try
+            {
+                if (on) File.WriteAllText(BypassAllFile, "");
+                else File.Delete(BypassAllFile);
+            }
+            catch { }
+            bool running = front != null && cia != null && !cia.HasExited;
+            if (running) SetSystemProxy("https=127.0.0.1:" + proxyPort, PacUrl());
+            Log((on ? "Browser bypass ON: all HTTPS sites go through ByeDPI." : "Browser bypass OFF: only Discord goes through ByeDPI.") +
+                (running ? "" : " Takes effect when the proxy starts."));
         }
 
         // Replaces saved values that are really LetMeIn's own with "not set", so that
@@ -797,7 +831,7 @@ namespace LetMeIn
             }
             string note = ExistingProxyNote();
             if (note != null) Log(note);
-            SetSystemProxy("https=127.0.0.1:" + proxyPort, "http://127.0.0.1:" + proxyPort + "/proxy.pac");
+            SetSystemProxy("https=127.0.0.1:" + proxyPort, PacUrl());
             File.WriteAllText(StrategyFile, args);
             SetStatus("Status: RUNNING (proxy 127.0.0.1:" + proxyPort + ")");
             return true;

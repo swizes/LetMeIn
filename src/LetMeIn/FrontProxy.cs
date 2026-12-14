@@ -20,6 +20,10 @@ namespace LetMeIn
         TcpListener listener;
         int upstreamPort;
         int listenPort;
+
+        // When true, every host is treated like a Discord host (DoH + ByeDPI), and the
+        // PAC script sends all HTTPS browsing here. Toggled from the UI.
+        public static volatile bool BypassAll;
         volatile bool running;
         static readonly Dictionary<string, IPAddress> Cache = new Dictionary<string, IPAddress>();
 
@@ -97,7 +101,17 @@ namespace LetMeIn
                 sb.Append(i > 0 ? ", " : "").Append('"').Append(DiscordDomains[i]).Append('"');
             sb.Append("];\n  for (var i = 0; i < d.length; i++) {\n");
             sb.Append("    if (host == d[i] || host.substring(host.length - d[i].length - 1) == \".\" + d[i]) return \"PROXY 127.0.0.1:");
-            sb.Append(listenPort).Append("\";\n  }\n  return \"DIRECT\";\n}\n");
+            sb.Append(listenPort).Append("\";\n  }\n");
+            if (BypassAll)
+            {
+                // Everything secure goes through the proxy, except the local network.
+                // Plain http stays direct: this proxy only tunnels (CONNECT).
+                sb.Append("  var secure = url.substring(0, 6) == \"https:\" || url.substring(0, 4) == \"wss:\";\n");
+                sb.Append("  var local = host.indexOf(\".\") < 0 || /\\.local$/.test(host) || ");
+                sb.Append("/^(127|10|192\\.168|169\\.254|172\\.(1[6-9]|2[0-9]|3[01]))\\.[0-9.]+$/.test(host);\n");
+                sb.Append("  if (secure && !local) return \"PROXY 127.0.0.1:").Append(listenPort).Append("\";\n");
+            }
+            sb.Append("  return \"DIRECT\";\n}\n");
             return sb.ToString();
         }
 
@@ -200,7 +214,7 @@ namespace LetMeIn
 
                 NetworkStream us;
                 bool ok;
-                if (IsDiscordHost(host))
+                if (BypassAll || IsDiscordHost(host))
                 {
                     // Discord host: real IP via DoH, then through ByeDPI.
                     IPAddress ip = Resolve(host);

@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-14
+
+### Added
+- "Bypass blocks in browsers" toggle (window and tray menu, off by default).
+  While on, all HTTPS browsing goes through ByeDPI and DNS-over-HTTPS, not only
+  Discord. Plain HTTP and local network addresses stay direct.
+
 ## [0.5.0] - 2026-12-12
 
 ### Added
@@ -102,7 +109,8 @@ All notable changes to this project are documented here. The format follows
 - Temporary Windows proxy setting so Discord's in-process updater works,
   restored on stop and after a crash.
 
-[Unreleased]: https://github.com/swizes/LetMeIn/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/swizes/LetMeIn/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/swizes/LetMeIn/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/swizes/LetMeIn/compare/v0.4.1...v0.5.0
 [0.4.1]: https://github.com/swizes/LetMeIn/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/swizes/LetMeIn/compare/v0.3.2...v0.4.0
